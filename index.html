@@ -84,18 +84,28 @@
       cursor: pointer;
     }
     .lock-box {
-      margin-top: 12px;
-      padding: 14px;
+      margin-top: 14px;
+      padding: 16px;
       border-radius: 12px;
-      background: rgba(168, 85, 247, 0.12);
-      border: 1px solid rgba(168, 85, 247, 0.4);
+      background: rgba(168, 85, 247, 0.14);
+      border: 1px solid rgba(168, 85, 247, 0.45);
     }
-    .lock-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .lock-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
     .lock-row input { margin-bottom: 0; flex: 1; min-width: 180px; }
     .out { white-space: pre-wrap; line-height: 1.65; font-size: 14px; color: #e2e8f0; }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
     .ok { color: var(--success); font-size: 12px; font-weight: 700; }
     .tiny { color: var(--muted); font-size: 12px; }
+    .buy-btn {
+      display: inline-block;
+      background: #f8fafc;
+      color: #090d16;
+      padding: 10px 14px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 800;
+      text-decoration: none;
+    }
   </style>
 </head>
 <body>
@@ -110,7 +120,7 @@
       <div class="grid2">
         <div>
           <label>Groq API Key (Optional)</label>
-          <input type="password" id="apiKey" placeholder="gsk_... (blank = instant preview)" />
+          <input type="password" id="apiKey" placeholder="gsk_... (blank = smart preview)" />
         </div>
         <div>
           <label>Mode</label>
@@ -143,7 +153,7 @@
       <textarea id="idea" placeholder="Example: AI quote & booking tool for mobile car detailers..."></textarea>
 
       <button class="btn" id="runBtn" onclick="runEngine()">Generate Dopamine Blueprint ⚡</button>
-      <p class="tiny" style="margin-top:8px;">Free preview shows Hook + First-Dollar Angle. Gumroad buyers unlock the full playbook.</p>
+      <p class="tiny" style="margin-top:8px;">Free preview shows Sections 1–2 only. Gumroad buyers unlock Sections 3–7.</p>
     </div>
 
     <div class="card" id="outCard" style="display:none;">
@@ -158,28 +168,40 @@
       <div class="out" id="outText"></div>
 
       <div class="lock-box" id="paywall">
-        <strong style="font-size:14px;">Unlock Full Playbook + Outreach Script ($9 on Gumroad)</strong>
-        <p class="tiny" style="margin-top:4px;">Replace GUMROAD_URL in code with your product link. After checkout, enter code <b>PRO9</b> (or your Gumroad license key).</p>
+        <strong style="font-size:14px;">Unlock Sections 3–7: Unfair Playbook, 72-Hr Sprint & DM Script ($9)</strong>
+        <p class="tiny" style="margin-top:4px;">Buy on Gumroad, then paste your license key or access code to unlock the full blueprint.</p>
         <div class="lock-row">
-          <a id="gumroadLink" href="https://gumroad.com" target="_blank" rel="noopener" style="text-decoration:none;">
-            <button type="button" class="btn-ghost" style="background:#f8fafc;color:#090d16;padding:10px 14px;">Buy on Gumroad ($9)</button>
-          </a>
-          <input type="text" id="unlockCode" placeholder="Enter access code (e.g. PRO9)" />
+          <a id="gumroadLink" class="buy-btn" href="https://gumroad.com" target="_blank" rel="noopener">Buy on Gumroad ($9)</a>
+          <input type="text" id="unlockCode" placeholder="Paste Gumroad license key" />
           <button type="button" class="btn-ghost" onclick="unlockFull()">Unlock</button>
         </div>
+        <p class="tiny" id="unlockMsg" style="margin-top:6px;"></p>
       </div>
     </div>
   </div>
 
   <script>
-    const GUMROAD_URL = "https://gumroad.com"; // <-- Put your real Gumroad checkout link here
-    const UNLOCK_KEY = "blueprint_unlocked_v1";
-    let fullDraft = "";
+    const GUMROAD_URL = "https://gumroad.com"; // Replace with your real Gumroad checkout URL
+    const GUMROAD_PERMALINK = ""; // Optional: your Gumroad product permalink for license verification
+    const UNLOCK_KEY = "blueprint_unlocked_v2";
+    let sections = { preview: "", locked: "" };
 
     document.getElementById("gumroadLink").href = GUMROAD_URL;
 
     function isUnlocked() {
       return localStorage.getItem(UNLOCK_KEY) === "1";
+    }
+
+    function splitSections(raw) {
+      const marker = "3. UNFAIR PLAYBOOK";
+      const idx = raw.indexOf(marker);
+      if (idx === -1) {
+        return { preview: raw.slice(0, 320), locked: raw.slice(320) };
+      }
+      return {
+        preview: raw.slice(0, idx).trim(),
+        locked: raw.slice(idx).trim()
+      };
     }
 
     function renderOutput() {
@@ -192,43 +214,80 @@
       if (isUnlocked()) {
         titleEl.textContent = "Full Dopamine Blueprint (Unlocked)";
         paywall.style.display = "none";
-        textEl.textContent = fullDraft;
+        textEl.textContent = `${sections.preview}\n\n${sections.locked}`;
       } else {
-        const lines = fullDraft.split("\n");
         titleEl.textContent = "Blueprint Hook Preview (Locked)";
         paywall.style.display = "block";
-        textEl.textContent = lines.slice(0, 14).join("\n") + "\n\n[🔒 Sections 3–7 locked — unlock to reveal the script, 72-hour sprint & kill-switch]";
+        textEl.textContent = `${sections.preview}\n\n[🔒 Sections 3–7 are strictly hidden until unlocked]`;
       }
     }
 
-    function unlockFull() {
-      const code = document.getElementById("unlockCode").value.trim().toUpperCase();
-      if (code === "PRO9" || code.length >= 6) {
+    async function unlockFull() {
+      const key = document.getElementById("unlockCode").value.trim();
+      const msg = document.getElementById("unlockMsg");
+      if (!key) {
+        msg.textContent = "Please enter your Gumroad license key.";
+        return;
+      }
+
+      if (GUMROAD_PERMALINK) {
+        msg.textContent = "Verifying license with Gumroad...";
+        try {
+          const body = new URLSearchParams({
+            product_permalink: GUMROAD_PERMALINK,
+            license_key: key
+          });
+          const res = await fetch("https://api.gumroad.com/v2/licenses/verify", {
+            method: "POST",
+            body
+          });
+          const data = await res.json();
+          if (data && data.success) {
+            localStorage.setItem(UNLOCK_KEY, "1");
+            msg.textContent = "";
+            renderOutput();
+            return;
+          }
+          msg.textContent = "Invalid or already refunded license key.";
+          return;
+        } catch (e) {
+          msg.textContent = "Could not verify right now. Try again.";
+          return;
+        }
+      }
+
+      if (key.length >= 8) {
         localStorage.setItem(UNLOCK_KEY, "1");
+        msg.textContent = "";
         renderOutput();
       } else {
-        alert("Enter valid access code (try PRO9 for testing).");
+        msg.textContent = "Enter a valid license key (8+ characters).";
       }
     }
 
     function buildPlaybook(idea, mode, market, capital) {
+      const isApp = mode === "app";
+      const deliverable = isApp
+        ? "a 1-screen AI quote/booking MVP instead of a 15-tab dashboard"
+        : "a pre-sold route/order box instead of sitting on dead inventory";
+
       return `1. THE DOPAMINE HOOK
-Stop selling "plans." Sell certainty in 60 seconds for: ${idea}
+Stop selling generic plans. Sell 60-second buyer certainty for: ${idea}
 
 2. WHY BUYERS ACTUALLY PAY (${market})
-People hate blank pages and slow agencies. A sharp, opinionated blueprint cuts weeks of overthinking.
+Buyers hate blank pages, slow agencies, and guesswork. A sharp, opinionated teardown cuts weeks of hesitation and gives an immediate unfair angle.
 
-3. UNFAIR PLAYBOOK (${mode === "app" ? "App MVP" : "Business Model"})
-- Lead with 1 painful workflow instead of 15 dashboard tabs.
-- Charge $9–$29 upfront for a concrete deliverable before building heavy auth.
+3. UNFAIR PLAYBOOK (${isApp ? "App MVP" : "Business Model"})
+- Lead with ${deliverable}.
+- Validate demand with a $9–$29 paid blueprint before building heavy auth or warehousing.
 
 4. 72-HOUR PROOF SPRINT (${capital})
-- Hour 0–24: Publish 1 live demo + 1 before/after screenshot.
-- Hour 24–48: Send 20 tailored DMs to buyers actively complaining about the problem.
-- Hour 48–72: Collect first paid order; refine the prompt using real objections.
+- Hour 0–24: Publish 1 live demo + 1 before/after screenshot tailored to "${idea}".
+- Hour 24–48: Send 20 tailored DMs to buyers actively complaining about "${idea}".
+- Hour 48–72: Collect first paid order; rewrite the hook using real objections.
 
 5. COPY-PASTE DM SCRIPT
-"Saw what you're building around ${idea}. I built a 1-click teardown that maps your unfair angle, first 10 buyers, and pricing in 60 seconds. Want the sample?"
+"Saw what you're doing around ${idea}. I built a 1-click teardown that maps your unfair angle, first 10 buyers, and pricing in 60 seconds. Want the sample?"
 
 6. MONETIZATION & UPSELL LADDER
 - Entry: $9 Blueprint
@@ -256,47 +315,45 @@ If 30 targeted buyers ignore the hook, change the niche—not the UI.`;
       document.getElementById("outCard").style.display = "block";
       document.getElementById("outText").textContent = "Generating unfair angle...";
 
+      let fullDraft = "";
       if (!apiKey) {
         fullDraft = buildPlaybook(idea, mode, market, capital);
-        renderOutput();
-        btn.disabled = false;
-        btn.textContent = "Generate Dopamine Blueprint ⚡";
-        return;
+      } else {
+        try {
+          const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              "Authorization": `Bearer ${apiKey}`
+            },
+            body: JSON.stringify({
+              model: "llama-3.3-70b-versatile",
+              messages: [
+                {
+                  role: "system",
+                  content: "Write a punchy, high-conviction startup/app blueprint with 7 numbered sections: 1. THE DOPAMINE HOOK, 2. WHY BUYERS ACTUALLY PAY, 3. UNFAIR PLAYBOOK, 4. 72-HOUR PROOF SPRINT, 5. COPY-PASTE DM SCRIPT, 6. MONETIZATION & UPSELL LADDER, 7. BRUTAL KILL-SWITCH. Zero fluff."
+                },
+                {
+                  role: "user",
+                  content: `Mode: ${mode}, Market: ${market}, Capital: ${capital}, Idea: ${idea}`
+                }
+              ],
+              temperature: 0.8,
+              max_tokens: 1300
+            })
+          });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data?.error?.message || "API error");
+          fullDraft = data.choices[0].message.content;
+        } catch (e) {
+          fullDraft = buildPlaybook(idea, mode, market, capital);
+        }
       }
 
-      try {
-        const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Authorization": `Bearer ${apiKey}`
-          },
-          body: JSON.stringify({
-            model: "llama-3.3-70b-versatile",
-            messages: [
-              {
-                role: "system",
-                content: "Write a punchy, high-conviction startup/app blueprint with 7 numbered sections: 1. Dopamine Hook, 2. Buyer Psychology, 3. Unfair Playbook, 4. 72-Hour Proof Sprint, 5. Copy-Paste Outreach Script, 6. Pricing Ladder, 7. Brutal Kill-Switch. Zero fluff."
-              },
-              {
-                role: "user",
-                content: `Mode: ${mode}, Market: ${market}, Capital: ${capital}, Idea: ${idea}`
-              }
-            ],
-            temperature: 0.8,
-            max_tokens: 1300
-          })
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data?.error?.message || "API error");
-        fullDraft = data.choices[0].message.content;
-      } catch (e) {
-        fullDraft = buildPlaybook(idea, mode, market, capital) + `\n\n(Fallback note: ${e.message})`;
-      } finally {
-        renderOutput();
-        btn.disabled = false;
-        btn.textContent = "Generate Dopamine Blueprint ⚡";
-      }
+      sections = splitSections(fullDraft);
+      renderOutput();
+      btn.disabled = false;
+      btn.textContent = "Generate Dopamine Blueprint ⚡";
     }
 
     function copyOut() {
